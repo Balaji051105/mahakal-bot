@@ -1,0 +1,71 @@
+name: Mahakal Bhasma Aarti Booking
+
+on:
+  # Schedule disabled after successful booking (uncomment to re-enable)
+  # Wait room opens at 07:50 IST -> 02:10 UTC = 07:40 IST starts early to join before 7:50
+  schedule:
+     - cron: '10 2 * * *'
+
+  # Allows manual trigger from GitHub Actions tab if ever needed again
+  workflow_dispatch:
+    inputs:
+      booking_date:
+        description: 'Date to book (YYYY-MM-DD). Leave empty for tomorrow.'
+        required: false
+        default: ''
+
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+
+    steps:
+      # ── 1. Get code ────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Python ─────────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      # ── 3. Chrome (already on ubuntu-latest) ─────────────
+      - name: Install Chrome
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y google-chrome-stable
+
+      # ── 4. Python deps ────────────────────────────────────
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+
+      # ── 6. Run bot ────────────────────────────────────────
+      - name: Run booking bot
+        timeout-minutes: 100
+        env:
+          MAHAKAL_MOBILE:         ${{ secrets.MAHAKAL_MOBILE }}
+          MAHAKAL_PASSWORD:       ${{ secrets.MAHAKAL_PASSWORD }}
+          MAHAKAL_VISITORS_JSON:  ${{ secrets.MAHAKAL_VISITORS_JSON }}
+          TELEGRAM_BOT_TOKEN:     ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID:       ${{ secrets.TELEGRAM_CHAT_ID }}
+          BOOKING_DATE:           ${{ github.event.inputs.booking_date }}
+          PREP_TIME:              "07:45:00"
+          WAITING_ROOM_TIME:      "07:50:00"
+          BOOKING_TIME:           "08:00:00"
+          HEADLESS:               "1"
+        run: python bot_cloud.py
+
+      # ── 7. Upload screenshots (always, even on failure) ──
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: booking-screenshots-${{ github.run_number }}
+          path: |
+            booking_*.png
+            *.html
+          retention-days: 7
+          if-no-files-found: ignore
